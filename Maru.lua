@@ -3,6 +3,8 @@
 -- ═══════════════════════════════════════════════
 
 -- ═══ BLOCK 1: INIT ═══
+print("[Maru] BUILD gui-fix-v3 · đang chạy bản mới")
+pcall(function() game:GetService("StarterGui"):SetCore("SendNotification",{Title="Maru",Text="Script đã chạy (v3)",Duration=5}) end)
 local ENV=(type(getgenv)=="function" and getgenv()) or _G
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
@@ -590,14 +592,52 @@ local C={
   border=Color3.fromRGB(55,55,62),
 }
 
-local oldM=playerGui:FindFirstChild("MaruMenu")
-if oldM then oldM:Destroy() end
+-- FIX: chọn nơi gắn menu an toàn (gethui > CoreGui > PlayerGui), tránh bị game xoá
+local function getGuiParent()
+  local okH,h=pcall(function() return type(gethui)=="function" and gethui() end)
+  if okH and h then return h end
+  local okC,cg=pcall(function() return game:GetService("CoreGui") end)
+  if okC and cg then
+    local t=Instance.new("Folder")
+    local okT=pcall(function() t.Parent=cg end)
+    pcall(function() t:Destroy() end)
+    if okT then return cg end
+  end
+  return playerGui
+end
+local guiParent=getGuiParent()
+
+for _,c in ipairs({playerGui,guiParent}) do
+  pcall(function()
+    local o=c:FindFirstChild("MaruMenu")
+    if o then o:Destroy() end
+  end)
+end
+pcall(function()
+  local cg=game:GetService("CoreGui")
+  local o=cg:FindFirstChild("MaruMenu")
+  if o then o:Destroy() end
+end)
 
 local gui=new("ScreenGui",{
   Name="MaruMenu",ResetOnSpawn=false,IgnoreGuiInset=true,
   DisplayOrder=10000,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,
-  Enabled=true,Parent=playerGui,
+  Enabled=true,
 })
+pcall(function()
+  if syn and syn.protect_gui then syn.protect_gui(gui) end
+end)
+local okParent=pcall(function() gui.Parent=guiParent end)
+if not okParent or gui.Parent==nil then
+  guiParent=playerGui
+  gui.Parent=playerGui
+end
+-- báo trực tiếp lên màn hình để biết menu đã được tạo và gắn ở đâu
+pcall(function()
+  game:GetService("StarterGui"):SetCore("SendNotification",{
+    Title="Maru",Text="Menu đã tạo · gắn vào: "..tostring(guiParent.Name),Duration=8,
+  })
+end)
 
 local W,H=760,500
 local main=new("Frame",{
@@ -1165,6 +1205,14 @@ do -- kéo menu (FIX: chia cho UIScale để kéo đúng trên mobile)
     end
   end))
 end
+
+-- FIX: nếu game gỡ/tắt menu thì gắn lại ngay
+track(RS.Heartbeat:Connect(function()
+  if ENV.MaruDead then return end
+  if gui.Parent==nil then pcall(function() gui.Parent=guiParent end) end
+  if gui.Parent==nil then pcall(function() gui.Parent=playerGui end) end
+  if not gui.Enabled then gui.Enabled=true end
+end))
 
 track(RS.Heartbeat:Connect(function(dt)
   if not ENV.MaruDead and floatLogo then
